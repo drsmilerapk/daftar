@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>دفتر فلوسي</title>
+<meta name="claude:search" content="دفتر حسابات شخصي بالعربي لتسجيل الفلوس الداخلة والخارجة والديون اللي عليك والسلف اللي ليك عند الناس. متتبع مصاريف بسيط.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eef3f1;--card:#fff;--ink:#14302b;--mute:#5d726d;--line:#cfdcd8;--in:#0f7a55;--out:#b23a48;--owe:#a15c00;--lent:#2a5fb0;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1c1a;--card:#172825;--ink:#e6f0ed;--mute:#9bb0ab;--line:#2c433e;--in:#4fd1a1;--out:#ff8a95;--owe:#f0b35a;--lent:#86b4ff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1c1a;--card:#172825;--ink:#e6f0ed;--mute:#9bb0ab;--line:#2c433e;--in:#4fd1a1;--out:#ff8a95;--owe:#f0b35a;--lent:#86b4ff;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Cairo,Tahoma,sans-serif}
+main{max-width:480px;margin:auto;padding:16px}
+h1{font-size:1.1rem;margin:0}
+.bal{font-size:2.6rem;font-weight:800;border-bottom:3px double var(--line);margin-bottom:8px}
+.sum{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+.sum div{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
+button,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+button{cursor:pointer}
+.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:16px 0 8px}
+.tabs button[aria-pressed="true"]{background:var(--c);color:var(--bg);font-weight:800}
+form{display:grid;gap:8px}
+ul{list-style:none;padding:0}
+li{display:flex;gap:8px;align-items:center;background:var(--card);border-bottom:1px solid var(--line);padding:8px}
+li span{flex:1;min-width:0;overflow-wrap:anywhere}
+li small{display:block;color:var(--mute)}
+li.done b,li.done span{text-decoration:line-through;opacity:.55}
+li button{padding:2px 8px;font-size:.85rem}
+#st{color:var(--mute);font-size:.85rem}
+</style>
+</head>
+<body>
+<main>
+<h1>دفتر فلوسي</h1>
+<div>الرصيد (الداخل ناقص الخارج)</div>
+<div class="bal" id="bal">0</div>
+<div class="sum" id="sum"></div>
+<div class="tabs" id="tabs"></div>
+<form id="f">
+<input id="a" inputmode="decimal" placeholder="المبلغ" aria-label="المبلغ" required>
+<input id="n" maxlength="80" aria-label="البيان">
+<button id="add" disabled>أضف</button>
+</form>
+<div id="st" role="status">جاري التحميل…</div>
+<ul id="list"></ul>
+</main>
+<script>
+const K={in:["داخل","--in","جاي منين؟"],out:["خارج","--out","اتصرف في إيه؟"],owe:["عليا","--owe","مديون لمين؟"],lent:["ليا","--lent","اسم اللي مسلّفه"],mon:["شهري","--ink","المتطلب إيه؟ (إيجار، نت…)"]};
+const month=()=>{const d=new Date();return d.getFullYear()+"-"+(d.getMonth()+1)}, isDone=i=>i.t==="mon"?i.paid===month():i.done;
+const $=id=>document.getElementById(id), fmt=x=>x.toLocaleString("en",{maximumFractionDigits:2})+" ج";
+let type="in", items=[], col=null, armed=null;
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+function tabs(){$("tabs").replaceChildren(...Object.keys(K).map(k=>{const b=el("button",K[k][0]);b.type="button";b.style.setProperty("--c",`var(${K[k][1]})`);b.setAttribute("aria-pressed",k===type);b.onclick=()=>{type=k;armed=null;tabs();draw()};return b}));$("n").placeholder=K[type][2];$("n").required=type!=="in"&&type!=="out"}
+function draw(){
+ const tot=k=>items.filter(i=>i.t===k&&!isDone(i)).reduce((s,i)=>s+i.a,0);
+ const all=(k,f)=>items.filter(i=>i.t===k&&(!f||i.done)).reduce((s,i)=>s+i.a,0);
+ const inn=tot("in")+all("owe")+all("lent",true), out=tot("out")+all("lent")+all("owe",true);
+ $("bal").textContent=fmt(inn-out);
+ $("sum").replaceChildren(...Object.keys(K).map(k=>{const d=el("div");const b=el("b",fmt(k==="in"?inn:k==="out"?out:tot(k)));b.style.color=`var(${K[k][1]})`;d.append(el("span",k==="mon"?"فاضل الشهر ده":K[k][0]),b);return d}));
+ const rows=items.filter(i=>i.t===type).sort((x,y)=>y.d-x.d);
+ $("list").replaceChildren(...rows.map(i=>{
+  const li=el("li",null,isDone(i)?"done":""), s=el("span",i.n||K[i.t][0]);
+  s.append(el("small",new Date(i.d).toLocaleDateString("ar-EG")));
+  li.append(s,el("b",fmt(i.a)));
+  if(i.t==="owe"||i.t==="lent"){const c=el("button",i.done?"رجّعه":"اتسدد");c.onclick=()=>save({...i,done:!i.done});li.append(c)}
+  if(i.t==="mon"){const c=el("button",isDone(i)?"رجّعه":"اتدفع");c.onclick=()=>{c.disabled=true;pay(i)};li.append(c)}
+  const x=el("button",armed===i.id?"متأكد؟":"مسح");x.onclick=()=>{if(armed===i.id)remove(i.id);else{armed=i.id;draw()}};li.append(x);
+  return li}));
+ if(!rows.length)$("list").append(el("li","مفيش حاجة هنا لسه. اكتب المبلغ ودوس أضف."));
+}
+async function pay(i){
+ const id="m-"+i.id+"-"+month();
+ if(isDone(i)){if(await remove(id))await save({...i,paid:""})}
+ else if(await save({id,t:"out",a:i.a,n:i.n,d:Date.now()}))await save({...i,paid:month()});
+ draw();
+}
+function local(){try{localStorage.setItem("money",JSON.stringify(items));return true}catch(e){return false}}
+const fail=()=>$("st").textContent="الحفظ فشل، جرّب تاني.";
+async function save(i){
+ const {id,...data}=i;
+ if(col){try{await col.doc(id).set(data);$("st").textContent=""}catch(e){fail();return false}}
+ items=items.filter(o=>o.id!==id).concat(i);if(!col&&!local())fail();draw();return true;
+}
+async function remove(id){
+ if(col){try{await col.doc(id).delete()}catch(e){fail();return false}}
+ items=items.filter(o=>o.id!==id);if(!col)local();draw();return true;
+}
+$("f").onsubmit=async e=>{e.preventDefault();
+ const a=parseFloat($("a").value.replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace("٫",".").replace(/[,٬\s]/g,""));
+ if(!(a>0)){$("st").textContent="اكتب مبلغ أكبر من صفر.";return}
+ $("add").disabled=true;
+ if(await save({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),t:type,a,n:$("n").value.trim(),d:Date.now()})){$("a").value="";$("n").value=""}
+ $("add").disabled=false;
+};
+function ready(msg){$("st").textContent=msg;$("add").disabled=false;draw()}
+function useLocal(){try{items=JSON.parse(localStorage.getItem("money"))||[]}catch(e){}ready("البيانات محفوظة على الموبايل ده بس.")}
+(async()=>{
+ tabs();draw();
+ if(!window.claude)return useLocal();
+ const db=await claude.use("db"), user=await claude.use("user");
+ if(!db||!user)return useLocal();
+ try{
+  col=db.collection("data/users/"+await user.id());
+  col.onSnapshot(s=>{items=s.docs.map(d=>({...d.data(),id:d.id}));ready("")},()=>{$("st").textContent="مقدرتش أحمّل البيانات. اقفل الصفحة وافتحها تاني."});
+ }catch(e){col=null;useLocal()}
+})();
+</script>
+</body>
+</html>
